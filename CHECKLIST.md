@@ -18,7 +18,7 @@ What is left to complete this repo. Design: the cut `CUT-mcp-bridge` (accepted b
 - [ ] Proof: `workflow.list` through the bridge on the installed stock (one real start), then `build.run` / `build.result` of fs-module-build
 - [ ] Card: `mcp-disabled` attempts may be counted (a switch-off call is refused today without any row)
 - [ ] Card: the rmcp gaps: a `ListToolsResult` constructor, a title hook that takes a text NAME, and the weight of `schemars` and `tokio`
-- [ ] M1b: the real door adapter marks every field of basic type `secret` as `Field::secret` (the gate drops those)
+- [x] M1b: the real door adapter marks every field of basic type `secret` as `Field::secret` (the gate drops those) (21.12.2026: `SeatDoor` + `SecretNames`; the SOURCE of the names is the card below)
 
 ## After MCP-1
 
@@ -30,9 +30,16 @@ What is left to complete this repo. Design: the cut `CUT-mcp-bridge` (accepted b
 ## Cards from the advisors' rows (21.12.2026)
 
 - [ ] M1b test at the host: the text of `HostProvided` (the allow list and extra deny kinds) comes from the human-only settings through the door, never from a user-writable file (`HostProvided::new` is public, so this holds only by the host's wiring)
-- [ ] M1b test with the REAL door: the door adapter marks fields of basic type `secret` as `Field::secret` (without_secrets filters only what is marked)
+- [x] M1b test with the REAL door: the door adapter marks fields of basic type `secret` as `Field::secret` (without_secrets filters only what is marked) (21.12.2026: `tests/seat_link.rs` serves a real `Guarded` of fs-rpc 0.10.0; `tests/seat_door.rs` for the marks)
 - [ ] MCP-2: when the final ledger row fails AFTER a write command has run, do not drop the answer: report "done, not logged" and raise an alarm (dropping would hide a change that was made)
 - [ ] `mcp-disabled` attempts may be counted (nothing runs while the switch is off; a count shows probing)
 - [ ] The rmcp gaps: `ListToolsResult` is non-exhaustive without a constructor taking tools; no title/description hook for a text NAME (the NAME is passed as the description string); the `server` and `transport-io` features pull `schemars` and `tokio`; report upstream through the user's profile, never fork
 - [ ] Packaging (both advisors, option C): the adapters sit in `fs-starter-host` behind the cargo feature `mcp` (off in the window build, on in a headless package); `fs-starter` (the McpEntry trait) never depends on rmcp; CI builds BOTH feature sets on every platform including Windows; a check (cargo tree or a test) proves the default window tree has no rmcp or schemars; `fs-starter mcp` is ALWAYS its own process, never a thread of a running window host; the headless package is its own named catalog package and says at install: MCP bridge, off by default
 - [ ] Release `fs-connection-mcp` (CI-built, index run) before the starter takes it from the registry (until then only a DEV-ONLY patch)
+- [ ] Seat link: the SOURCE of `Routes` (command -> module and form key) and of `SecretNames` is only a data value object today (`RouteTable`); the catalog adapter of the host must fill both from the declarations (the form whose type is the command's kind)
+- [ ] Seat link: a door that can serve an AI seat must not be buildable without secret marks (card A10 of fs-rpc, not here)
+- [ ] Seat link: `form.read` must never appear in a shipped allow list (the door refuses it for an AI seat; a gate row should say so)
+- [ ] Seat link: the first word of the shipped allow list is `workflow.list` (`data/allow-list.toml` is empty today)
+- [ ] Seat link: the call arguments `limit`, `cursor` and `filter` are not passed on yet (one page of at most 100 records)
+- [ ] V1 gate: the bridge runs as its own operating system user; until then the narrowing is attribution, not a boundary (README)
+- [ ] The starter's cargo feature `mcp` and its copy of the adapters go away; the starter only starts the program by name

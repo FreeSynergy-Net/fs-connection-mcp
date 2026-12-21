@@ -17,7 +17,11 @@ mod names;
 mod outcome;
 mod ports;
 mod refusal;
+mod routes;
+mod seat_door;
+mod secrets;
 mod server;
+mod socket_link;
 
 pub use actor::{AiActor, Voucher};
 pub use command::{Audience, CommandSpec, Effect, ParamKind, ParamSpec};
@@ -29,4 +33,8 @@ pub use names::{ActorName, CommandKey, FieldName, NameFault, ObjectKind, ParamNa
 pub use outcome::{Arguments, Field, Outcome, Sensitivity};
 pub use ports::{Catalog, Door, Switch, SwitchOff};
 pub use refusal::{Refusal, RefusalCode};
+pub use routes::{Route, RouteTable, Routes};
+pub use seat_door::{LinkAnswer, LinkFault, NoSeatLink, SeatDoor, SeatLink};
+pub use secrets::SecretNames;
 pub use server::{RmcpServer, serve_stdio};
+pub use socket_link::{SocketSeatLink, Sockets};
