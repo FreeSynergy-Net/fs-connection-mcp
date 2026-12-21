@@ -49,3 +49,9 @@ fn the_data_can_only_add_kinds() {
     let d = DenyKinds::from_host(&HostProvided::new("kinds = [\"person\"]")).unwrap();
     assert!(d.names("person") && d.names("vault"));
 }
+
+#[test]
+fn the_default_deny_list_is_the_floor_not_empty() {
+    use fs_connection_mcp::DenyKinds;
+    assert!(DenyKinds::default().names("vault"));
+}

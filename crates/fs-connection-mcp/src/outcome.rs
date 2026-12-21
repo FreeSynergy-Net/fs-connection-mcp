@@ -114,7 +114,9 @@ impl Outcome {
     /// The same answer without its secret fields (the floor: a secret is never shown).
     #[must_use]
     pub fn without_secrets(self) -> Self {
-        Self(self.0.into_iter().filter(|f| f.is_shown()).collect())
+        let mut fields = self.0;
+        fields.retain(Field::is_shown);
+        Self(fields)
     }
 
     #[must_use]

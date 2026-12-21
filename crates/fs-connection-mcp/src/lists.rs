@@ -84,8 +84,15 @@ impl Allowed {
 }
 
 /// Pattern: Policy as Data – the kinds that are never offered (vault, no-AI kinds).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct DenyKinds(BTreeSet<ObjectKind>);
+
+/// The default is the floor alone (the vault), never an empty list.
+impl Default for DenyKinds {
+    fn default() -> Self {
+        Self::from_kinds([])
+    }
+}
 
 impl DenyKinds {
     #[must_use]
