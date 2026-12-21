@@ -1,0 +1,36 @@
+//! Pattern: Conformance kit – the floor: the entry knows only AI actors, and its data files fail closed.
+
+use fs_connection_mcp::{ActorName, AiActor, Allowed, DenyKinds, Voucher};
+
+#[test]
+fn shipped_allow_list_is_empty_so_nothing_is_offered() {
+    assert!(Allowed::shipped().unwrap().is_empty());
+}
+
+#[test]
+fn shipped_deny_list_names_the_vault() {
+    assert!(DenyKinds::shipped().unwrap().names("vault"));
+}
+
+#[test]
+fn a_broken_allow_file_is_an_error_not_an_open_list() {
+    assert!(Allowed::from_toml("commands = 5").is_err());
+    assert!(Allowed::from_toml("").is_err());
+}
+
+#[test]
+fn an_actor_name_is_checked_when_it_is_made() {
+    assert!(ActorName::parse("").is_err());
+    assert!(ActorName::parse("Owner Kal").is_err());
+    assert!(ActorName::parse("claude-strategy").is_ok());
+}
+
+#[test]
+fn an_ai_actor_is_made_only_from_an_actor_name_and_a_voucher() {
+    let a = AiActor::new(
+        ActorName::parse("claude-a").unwrap(),
+        Voucher::new("kal").unwrap(),
+    );
+    assert_eq!(a.name().as_str(), "claude-a");
+    assert_eq!(a.voucher().as_str(), "kal");
+}

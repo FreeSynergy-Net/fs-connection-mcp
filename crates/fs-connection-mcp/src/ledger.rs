@@ -1,0 +1,85 @@
+//! Pattern: Port (Hexagonal) with an append-only Journal – the ledger rows and the port that writes them.
+
+use crate::actor::{AiActor, Voucher};
+use crate::names::{ActorName, CommandKey, ParamName};
+use crate::outcome::Arguments;
+use crate::refusal::RefusalCode;
+
+/// What happened to a call before the answer is given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// The filters let it pass; the door decides next.
+    Admitted,
+    /// Refused here, with the code.
+    Refused(RefusalCode),
+}
+
+/// One row: actor, voucher, command, verdict and the argument NAMES. It has no place for a value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LedgerRow {
+    actor: ActorName,
+    voucher: Voucher,
+    command: CommandKey,
+    verdict: Verdict,
+    argument_names: Vec<ParamName>,
+}
+
+impl LedgerRow {
+    #[must_use]
+    pub fn new(
+        actor: &AiActor,
+        command: &CommandKey,
+        verdict: Verdict,
+        arguments: &Arguments,
+    ) -> Self {
+        Self {
+            actor: actor.name().clone(),
+            voucher: actor.voucher().clone(),
+            command: command.clone(),
+            verdict,
+            argument_names: arguments.names(),
+        }
+    }
+    #[must_use]
+    pub fn actor(&self) -> &ActorName {
+        &self.actor
+    }
+    #[must_use]
+    pub fn voucher(&self) -> &Voucher {
+        &self.voucher
+    }
+    #[must_use]
+    pub fn command(&self) -> &CommandKey {
+        &self.command
+    }
+    #[must_use]
+    pub fn verdict(&self) -> &Verdict {
+        &self.verdict
+    }
+    #[must_use]
+    pub fn argument_names(&self) -> &[ParamName] {
+        &self.argument_names
+    }
+}
+
+/// The row could not be written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LedgerFault(RefusalCode);
+
+impl LedgerFault {
+    #[must_use]
+    pub fn new(code: RefusalCode) -> Self {
+        Self(code)
+    }
+    #[must_use]
+    pub fn code(&self) -> RefusalCode {
+        self.0
+    }
+}
+
+/// Pattern: Port + Journal – appends one row; the starter's ledger file stands behind it (M1b), fs-module-log later.
+pub trait Ledger: Send + Sync {
+    /// # Errors
+    /// [`LedgerFault`] when the row was not written; the call is then refused.
+    fn append(&self, row: &LedgerRow) -> Result<(), LedgerFault>;
+}

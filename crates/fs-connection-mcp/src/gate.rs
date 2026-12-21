@@ -1,0 +1,118 @@
+//! Pattern: Facade over the door – the gate filters (each filter only removes), writes the ledger row first, then tells the door.
+
+use std::sync::Arc;
+
+use crate::actor::AiActor;
+use crate::command::{Audience, CommandSpec, Effect};
+use crate::ledger::{Ledger, LedgerRow, Verdict};
+use crate::lists::{Allowed, DenyKinds};
+use crate::names::CommandKey;
+use crate::outcome::{Arguments, Outcome};
+use crate::ports::{Catalog, Door, Switch};
+use crate::refusal::{Refusal, RefusalCode};
+
+/// The bridge's core. It adds no rights of its own: the door is the wall, the filters only shape the list and refuse early.
+pub struct McpGate {
+    catalog: Arc<dyn Catalog>,
+    door: Arc<dyn Door>,
+    switch: Arc<dyn Switch>,
+    allowed: Arc<Allowed>,
+    deny: Arc<DenyKinds>,
+    ledger: Arc<dyn Ledger>,
+}
+
+impl McpGate {
+    #[must_use]
+    pub fn new(
+        catalog: Arc<dyn Catalog>,
+        door: Arc<dyn Door>,
+        switch: Arc<dyn Switch>,
+        allowed: Arc<Allowed>,
+        deny: Arc<DenyKinds>,
+        ledger: Arc<dyn Ledger>,
+    ) -> Self {
+        Self {
+            catalog,
+            door,
+            switch,
+            allowed,
+            deny,
+            ledger,
+        }
+    }
+
+    /// Whether the switch is on.
+    #[must_use]
+    pub fn is_on(&self) -> bool {
+        self.switch.is_on()
+    }
+
+    /// The ONE filter chain, used by the list and by the call: kind deny list, audience, allow list, read only.
+    fn admits(&self, spec: &CommandSpec) -> Result<(), RefusalCode> {
+        if self.deny.denies(spec.kind()) {
+            return Err(RefusalCode::DENIED_KIND);
+        }
+        if spec.audience() == Audience::PeopleOnly {
+            return Err(RefusalCode::PEOPLE_ONLY);
+        }
+        if !self.allowed.lists(spec.key()) {
+            return Err(RefusalCode::NOT_ALLOWED);
+        }
+        if spec.effect() != Effect::Read {
+            return Err(RefusalCode::NOT_READ);
+        }
+        Ok(())
+    }
+
+    /// `tools/list`: the declared commands that pass every filter.
+    ///
+    /// # Errors
+    /// `mcp-disabled` while the switch is off.
+    pub fn list_tools(&self, _actor: &AiActor) -> Result<Vec<CommandSpec>, Refusal> {
+        if !self.switch.is_on() {
+            return Err(Refusal::new(RefusalCode::MCP_DISABLED));
+        }
+        Ok(self
+            .catalog
+            .commands()
+            .into_iter()
+            .filter(|s| self.admits(s).is_ok())
+            .collect())
+    }
+
+    /// `tools/call`: the same filters again, the ledger row FIRST, then the door; secret fields never come back.
+    ///
+    /// # Errors
+    /// The code of the first filter that refuses, `ledger-failed` when the row cannot be written, or the door's refusal.
+    pub fn call_tool(
+        &self,
+        actor: &AiActor,
+        command: &CommandKey,
+        arguments: &Arguments,
+    ) -> Result<Outcome, Refusal> {
+        if !self.switch.is_on() {
+            return Err(Refusal::new(RefusalCode::MCP_DISABLED));
+        }
+        let verdict = match self
+            .catalog
+            .commands()
+            .into_iter()
+            .find(|s| s.key() == command)
+        {
+            None => Verdict::Refused(RefusalCode::UNKNOWN_COMMAND),
+            Some(spec) => self
+                .admits(&spec)
+                .map_or_else(Verdict::Refused, |()| Verdict::Admitted),
+        };
+        let row = LedgerRow::new(actor, command, verdict, arguments);
+        if self.ledger.append(&row).is_err() {
+            return Err(Refusal::new(RefusalCode::LEDGER_FAILED));
+        }
+        if let Verdict::Refused(code) = verdict {
+            return Err(Refusal::new(code));
+        }
+        self.door
+            .call(actor, command, arguments)
+            .map(Outcome::without_secrets)
+    }
+}

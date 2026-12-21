@@ -1,0 +1,4 @@
+# Permit profile `seat.ai.reader`: the explicit allow list of READ command keys an AI actor may see and call.
+# Shipped default = empty = nothing is offered (fail closed). The site adds keys here; the door reads the same list.
+profile = "seat.ai.reader"
+commands = []
