@@ -66,6 +66,23 @@ impl SeatDoor {
     }
 }
 
+impl SeatDoor {
+    /// Drops every declared secret value from inside `value`, whatever the nesting (rows of `records`, lists, objects): the second wall
+    /// for a page, whose values sit in rows and not in top-level fields.
+    fn strike(&self, command: &CommandKey, value: &mut Value) {
+        match value {
+            Value::Object(map) => {
+                map.retain(|k, _| {
+                    FieldName::parse(k).map_or(true, |n| !self.secrets.is_secret(command, &n))
+                });
+                map.values_mut().for_each(|v| self.strike(command, v));
+            }
+            Value::Array(items) => items.iter_mut().for_each(|v| self.strike(command, v)),
+            _ => {}
+        }
+    }
+}
+
 impl Door for SeatDoor {
     fn call(
         &self,
@@ -80,11 +97,12 @@ impl Door for SeatDoor {
         let fields = answer
             .fields
             .into_iter()
-            .filter_map(|(name, value)| {
+            .filter_map(|(name, mut value)| {
                 let name = FieldName::parse(&name).ok()?;
                 Some(if self.secrets.is_secret(command, &name) {
                     Field::secret(name, value)
                 } else {
+                    self.strike(command, &mut value);
                     Field::plain(name, value)
                 })
             })

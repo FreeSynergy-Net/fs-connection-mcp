@@ -18,6 +18,22 @@ impl SeatLink for Gives {
     }
 }
 
+struct GivesRows;
+
+impl SeatLink for GivesRows {
+    fn call(&self, _: &AiActor, _: &CommandKey, _: &Arguments) -> Result<LinkAnswer, LinkFault> {
+        Ok(LinkAnswer {
+            fields: vec![(
+                "records".into(),
+                json!([
+                    {"id": "r1", "title": "t1", "token": "s1"},
+                    {"id": "r2", "title": ["a"], "token": ["s2", "s3"], "deep": {"token": "s4", "ok": "k"}}
+                ]),
+            )],
+        })
+    }
+}
+
 fn actor() -> AiActor {
     AiActor::new(
         ActorName::parse("claude-test").expect("name"),
@@ -58,4 +74,24 @@ fn no_seat_link_refuses_every_call() {
         .call(&actor(), &key, &Arguments::empty())
         .expect_err("refused");
     assert_eq!(refused.code(), RefusalCode::from_door("no-seat"));
+}
+
+#[test]
+fn a_secret_inside_the_rows_of_a_page_is_struck_by_the_second_wall() {
+    let key = CommandKey::parse("shelf.list").expect("key");
+    let secrets = SecretNames::new();
+    secrets.declare(&key, FieldName::parse("token").expect("field"));
+    let door = SeatDoor::new(Arc::new(GivesRows), secrets);
+    let shown = door
+        .call(&actor(), &key, &Arguments::empty())
+        .expect("answered")
+        .without_secrets()
+        .to_json();
+    assert_eq!(
+        shown["records"],
+        json!([
+            {"id": "r1", "title": "t1"},
+            {"id": "r2", "title": ["a"], "deep": {"ok": "k"}}
+        ])
+    );
 }

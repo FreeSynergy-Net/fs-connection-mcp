@@ -43,3 +43,9 @@ What is left to complete this repo. Design: the cut `CUT-mcp-bridge` (accepted b
 - [ ] Seat link: the call arguments `limit`, `cursor` and `filter` are not passed on yet (one page of at most 100 records)
 - [ ] V1 gate: the bridge runs as its own operating system user; until then the narrowing is attribution, not a boundary (README)
 - [ ] The starter's cargo feature `mcp` and its copy of the adapters go away; the starter only starts the program by name
+- [ ] Seat link: `Route.module` and `Route.form` should be typed names (§7a.7), not bare strings
+- [ ] K1: `Routes` and `SecretNames` come ONLY from the trusted catalog (installed, system-owned sheets), never from a user-writable file (a forged route points the AI at another socket)
+- [ ] K2: one deadline for the whole seat call (the narrowing and the page are raw promises; a silent module holds the bridge thread forever)
+- [ ] K3: when the AI's `Arguments` are used, only as the typed where through the door
+- [ ] K4: the honest-limit sentence stays in the README until the V1 own-OS-user gate is met
+
