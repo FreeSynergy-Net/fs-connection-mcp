@@ -26,3 +26,13 @@ What is left to complete this repo. Design: the cut `CUT-mcp-bridge` (accepted b
 - [ ] MCP-3: the ceiling `ai_access` from the kind sheet instead of the allow list
 - [ ] MCP-4: workflow steps one by one over the same bridge (the controllers' fallback), then the build pipeline as one workflow
 - [ ] Full test and the deep security review before V1 (this is the door to the AI)
+
+## Cards from the advisors' rows (21.12.2026)
+
+- [ ] M1b test at the host: the text of `HostProvided` (the allow list and extra deny kinds) comes from the human-only settings through the door, never from a user-writable file (`HostProvided::new` is public, so this holds only by the host's wiring)
+- [ ] M1b test with the REAL door: the door adapter marks fields of basic type `secret` as `Field::secret` (without_secrets filters only what is marked)
+- [ ] MCP-2: when the final ledger row fails AFTER a write command has run, do not drop the answer: report "done, not logged" and raise an alarm (dropping would hide a change that was made)
+- [ ] `mcp-disabled` attempts may be counted (nothing runs while the switch is off; a count shows probing)
+- [ ] The rmcp gaps: `ListToolsResult` is non-exhaustive without a constructor taking tools; no title/description hook for a text NAME (the NAME is passed as the description string); the `server` and `transport-io` features pull `schemars` and `tokio`; report upstream through the user's profile, never fork
+- [ ] Packaging (both advisors, option C): the adapters sit in `fs-starter-host` behind the cargo feature `mcp` (off in the window build, on in a headless package); `fs-starter` (the McpEntry trait) never depends on rmcp; CI builds BOTH feature sets on every platform including Windows; a check (cargo tree or a test) proves the default window tree has no rmcp or schemars; `fs-starter mcp` is ALWAYS its own process, never a thread of a running window host; the headless package is its own named catalog package and says at install: MCP bridge, off by default
+- [ ] Release `fs-connection-mcp` (CI-built, index run) before the starter takes it from the registry (until then only a DEV-ONLY patch)
