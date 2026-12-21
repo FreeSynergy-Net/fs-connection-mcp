@@ -1,6 +1,7 @@
 //! Pattern: Port (Hexagonal) with an append-only Journal – the ledger rows and the port that writes them.
 
 use crate::actor::{AiActor, Voucher};
+use crate::command::ParamSpec;
 use crate::names::{ActorName, CommandKey, ParamName};
 use crate::outcome::Arguments;
 use crate::refusal::RefusalCode;
@@ -12,6 +13,10 @@ pub enum Verdict {
     Admitted,
     /// Refused here, with the code.
     Refused(RefusalCode),
+    /// FINAL row: the door answered and the answer was given.
+    Done,
+    /// FINAL row: the filters admitted, the door refused with this code.
+    DoorRefused(RefusalCode),
 }
 
 /// One row: actor, voucher, command, verdict and the argument NAMES. It has no place for a value.
@@ -22,6 +27,7 @@ pub struct LedgerRow {
     command: CommandKey,
     verdict: Verdict,
     argument_names: Vec<ParamName>,
+    unknown_arguments: u32,
 }
 
 impl LedgerRow {
@@ -31,14 +37,32 @@ impl LedgerRow {
         command: &CommandKey,
         verdict: Verdict,
         arguments: &Arguments,
+        declared: &[ParamSpec],
     ) -> Self {
+        let (argument_names, unknown_arguments) = arguments.split_by(declared);
         Self {
             actor: actor.name().clone(),
             voucher: actor.voucher().clone(),
             command: command.clone(),
             verdict,
-            argument_names: arguments.names(),
+            argument_names,
+            unknown_arguments,
         }
+    }
+
+    /// The final row of the same call: same names and counts, the door's verdict.
+    #[must_use]
+    pub fn finished(&self, verdict: Verdict) -> Self {
+        Self {
+            verdict,
+            ..self.clone()
+        }
+    }
+
+    /// How many argument names were not declared (counted, never written as text).
+    #[must_use]
+    pub fn unknown_arguments(&self) -> u32 {
+        self.unknown_arguments
     }
     #[must_use]
     pub fn actor(&self) -> &ActorName {

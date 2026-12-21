@@ -80,7 +80,7 @@ impl McpGate {
             .collect())
     }
 
-    /// `tools/call`: the same filters again, the ledger row FIRST, then the door; secret fields never come back.
+    /// `tools/call`: the same filters again, the ledger row FIRST, then the door, then the final row; secret fields never come back.
     ///
     /// # Errors
     /// The code of the first filter that refuses, `ledger-failed` when the row cannot be written, or the door's refusal.
@@ -93,26 +93,43 @@ impl McpGate {
         if !self.switch.is_on() {
             return Err(Refusal::new(RefusalCode::MCP_DISABLED));
         }
-        let verdict = match self
+        let spec = self
             .catalog
             .commands()
             .into_iter()
-            .find(|s| s.key() == command)
-        {
+            .find(|s| s.key() == command);
+        let declared = spec.as_ref().map_or(&[][..], CommandSpec::params);
+        let verdict = match &spec {
             None => Verdict::Refused(RefusalCode::UNKNOWN_COMMAND),
             Some(spec) => self
-                .admits(&spec)
+                .admits(spec)
+                .and_then(|()| Self::declared_only(spec, arguments))
                 .map_or_else(Verdict::Refused, |()| Verdict::Admitted),
         };
-        let row = LedgerRow::new(actor, command, verdict, arguments);
+        let row = LedgerRow::new(actor, command, verdict, arguments, declared);
         if self.ledger.append(&row).is_err() {
             return Err(Refusal::new(RefusalCode::LEDGER_FAILED));
         }
         if let Verdict::Refused(code) = verdict {
             return Err(Refusal::new(code));
         }
-        self.door
-            .call(actor, command, arguments)
-            .map(Outcome::without_secrets)
+        let answer = self.door.call(actor, command, arguments);
+        let last = match &answer {
+            Ok(_) => Verdict::Done,
+            Err(refusal) => Verdict::DoorRefused(refusal.code()),
+        };
+        // The final row is written BEFORE the answer is given; if it cannot be, the answer is dropped.
+        if self.ledger.append(&row.finished(last)).is_err() {
+            return Err(Refusal::new(RefusalCode::LEDGER_FAILED));
+        }
+        answer.map(Outcome::without_secrets)
+    }
+
+    /// Every argument name must be declared by the command.
+    fn declared_only(spec: &CommandSpec, arguments: &Arguments) -> Result<(), RefusalCode> {
+        match arguments.split_by(spec.params()).1 {
+            0 => Ok(()),
+            _ => Err(RefusalCode::UNKNOWN_ARGUMENT),
+        }
     }
 }

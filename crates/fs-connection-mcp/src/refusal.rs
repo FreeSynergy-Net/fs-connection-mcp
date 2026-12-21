@@ -14,6 +14,7 @@ impl RefusalCode {
     pub const DENIED_KIND: Self = Self("denied-kind");
     pub const UNKNOWN_COMMAND: Self = Self("unknown-command");
     pub const LEDGER_FAILED: Self = Self("ledger-failed");
+    pub const UNKNOWN_ARGUMENT: Self = Self("unknown-argument");
     pub const BAD_ARGUMENTS: Self = Self("bad-arguments");
     pub const SERVE_FAILED: Self = Self("serve-failed");
 

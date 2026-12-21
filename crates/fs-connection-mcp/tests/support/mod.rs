@@ -72,6 +72,7 @@ impl Switch for FakeSwitch {
 pub struct FakeDoor {
     pub reached: Mutex<Vec<String>>,
     pub fields: Vec<Field>,
+    pub refuse: Option<RefusalCode>,
 }
 impl Door for FakeDoor {
     fn call(
@@ -84,6 +85,9 @@ impl Door for FakeDoor {
             .lock()
             .unwrap()
             .push(command.as_str().to_owned());
+        if let Some(code) = self.refuse {
+            return Err(Refusal::new(code));
+        }
         Ok(Outcome::new(self.fields.clone()))
     }
 }
@@ -97,10 +101,12 @@ impl FakeDoor {
 pub struct FakeLedger {
     pub rows: Mutex<Vec<LedgerRow>>,
     pub fail: bool,
+    /// Fails the append with this index (0 = first row, 1 = the final row).
+    pub fail_at: Option<usize>,
 }
 impl Ledger for FakeLedger {
     fn append(&self, row: &LedgerRow) -> Result<(), LedgerFault> {
-        if self.fail {
+        if self.fail || self.fail_at == Some(self.rows.lock().unwrap().len()) {
             return Err(LedgerFault::new(RefusalCode::LEDGER_FAILED));
         }
         self.rows.lock().unwrap().push(row.clone());
@@ -119,6 +125,8 @@ pub struct Mother {
     pub allow: Vec<&'static str>,
     pub fail_ledger: bool,
     pub fields: Vec<Field>,
+    pub door_refuses: Option<RefusalCode>,
+    pub fail_final_row: bool,
 }
 impl Default for Mother {
     fn default() -> Self {
@@ -127,6 +135,8 @@ impl Default for Mother {
             allow: vec!["workflow.list"],
             fail_ledger: false,
             fields: vec![],
+            door_refuses: None,
+            fail_final_row: false,
         }
     }
 }
@@ -135,13 +145,15 @@ impl Mother {
         let door = Arc::new(FakeDoor {
             reached: Mutex::default(),
             fields: self.fields,
+            refuse: self.door_refuses,
         });
         let ledger = Arc::new(FakeLedger {
             rows: Mutex::default(),
             fail: self.fail_ledger,
+            fail_at: self.fail_final_row.then_some(1),
         });
         let allowed = Allowed::from_keys(self.allow.iter().map(|k| key(k)));
-        let deny = DenyKinds::from_kinds([ObjectKind::parse("vault").unwrap()]);
+        let deny = DenyKinds::from_kinds([]);
         let gate = McpGate::new(
             Arc::new(FakeCatalog(stock())),
             door.clone(),

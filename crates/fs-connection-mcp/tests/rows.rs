@@ -141,8 +141,9 @@ fn the_log_row_names_actor_and_voucher_and_no_values() {
         .call_tool(&actor(), &key("workflow.list"), &args_with_secret_value())
         .unwrap();
     let rows = f.ledger.rows.lock().unwrap();
-    assert_eq!(rows.len(), 1);
+    assert_eq!(rows.len(), 2);
     let row = &rows[0];
+    assert!(!format!("{:?}", rows[1]).contains("TOPSECRET"));
     assert_eq!(row.actor().as_str(), "claude-strategy");
     assert_eq!(row.voucher().as_str(), "kal");
     assert_eq!(row.command().as_str(), "workflow.list");
@@ -209,4 +210,86 @@ fn a_secret_field_is_dropped() {
         .map(|x| x.name().as_str().to_owned())
         .collect();
     assert_eq!(names, vec!["title"]);
+}
+
+#[test]
+fn a_final_row_follows_the_door_answer() {
+    let f = Mother::default().build();
+    f.gate
+        .call_tool(&actor(), &key("workflow.list"), &Arguments::empty())
+        .unwrap();
+    let rows = f.ledger.rows.lock().unwrap();
+    let verdicts: Vec<_> = rows.iter().map(|r| *r.verdict()).collect();
+    assert_eq!(verdicts, vec![Verdict::Admitted, Verdict::Done]);
+}
+
+#[test]
+fn a_door_refusal_is_written_as_the_final_row_and_returned() {
+    let code = RefusalCode::from_door("door-says-no");
+    let f = Mother {
+        door_refuses: Some(code),
+        ..Mother::default()
+    }
+    .build();
+    let r = f
+        .gate
+        .call_tool(&actor(), &key("workflow.list"), &Arguments::empty())
+        .unwrap_err();
+    assert_eq!(r.code(), code);
+    let rows = f.ledger.rows.lock().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1].verdict(), &Verdict::DoorRefused(code));
+}
+
+#[test]
+fn when_the_final_append_fails_the_outcome_is_dropped() {
+    let f = Mother {
+        fail_final_row: true,
+        fields: vec![field("title", "visible", false)],
+        ..Mother::default()
+    }
+    .build();
+    let r = f
+        .gate
+        .call_tool(&actor(), &key("workflow.list"), &Arguments::empty())
+        .unwrap_err();
+    assert_eq!(r.code(), RefusalCode::LEDGER_FAILED);
+    assert_eq!(f.door.reached(), 1);
+}
+
+#[test]
+fn an_undeclared_argument_is_refused_before_the_door_and_only_counted() {
+    let f = Mother::default().build();
+    let mut a = Arguments::empty();
+    a.set(
+        &ParamName::parse("sk-live-TOKEN123").unwrap(),
+        serde_json::json!(1),
+    );
+    a.set(&ParamName::parse("query").unwrap(), serde_json::json!("x"));
+    let r = f
+        .gate
+        .call_tool(&actor(), &key("workflow.list"), &a)
+        .unwrap_err();
+    assert_eq!(r.code(), RefusalCode::UNKNOWN_ARGUMENT);
+    assert_eq!(f.door.reached(), 0);
+    let rows = f.ledger.rows.lock().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].verdict(),
+        &Verdict::Refused(RefusalCode::UNKNOWN_ARGUMENT)
+    );
+    assert_eq!(rows[0].unknown_arguments(), 1);
+    assert!(!format!("{:?}", rows[0]).contains("TOKEN123"));
+}
+
+#[test]
+fn a_secret_marked_field_has_a_sensitivity_not_a_bool() {
+    assert_eq!(
+        field("t", "v", true).sensitivity(),
+        fs_connection_mcp::Sensitivity::Secret
+    );
+    assert_eq!(
+        field("t", "v", false).sensitivity(),
+        fs_connection_mcp::Sensitivity::Plain
+    );
 }

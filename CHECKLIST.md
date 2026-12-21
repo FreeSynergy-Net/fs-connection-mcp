@@ -16,6 +16,9 @@ What is left to complete this repo. Design: the cut `CUT-mcp-bridge` (accepted b
 - [ ] Ledger row BEFORE every answer (starter ledger file, append-only, private 0600, actor + voucher + command + verdict, argument NAMES only, never values); the call is refused when the append fails; moves to fs-module-log when that exists
 - [ ] Kit rows (red first): switch off ends with `mcp-disabled`; no `--as` is exit 2; a people-only command called by name though not listed is refused by the DOOR; a write command is refused for `seat.ai.reader`; no vault command ever listed; the log row names the actor and the voucher; the call is refused when the log write fails; a secret field is dropped
 - [ ] Proof: `workflow.list` through the bridge on the installed stock (one real start), then `build.run` / `build.result` of fs-module-build
+- [ ] Card: `mcp-disabled` attempts may be counted (a switch-off call is refused today without any row)
+- [ ] Card: the rmcp gaps: a `ListToolsResult` constructor, a title hook that takes a text NAME, and the weight of `schemars` and `tokio`
+- [ ] M1b: the real door adapter marks every field of basic type `secret` as `Field::secret` (the gate drops those)
 
 ## After MCP-1
 

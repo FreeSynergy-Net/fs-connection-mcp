@@ -1,6 +1,6 @@
 //! Pattern: Conformance kit – the floor: the entry knows only AI actors, and its data files fail closed.
 
-use fs_connection_mcp::{ActorName, AiActor, Allowed, DenyKinds, Voucher};
+use fs_connection_mcp::{ActorName, AiActor, Allowed, DenyKinds, HostProvided, Voucher};
 
 #[test]
 fn shipped_allow_list_is_empty_so_nothing_is_offered() {
@@ -14,8 +14,8 @@ fn shipped_deny_list_names_the_vault() {
 
 #[test]
 fn a_broken_allow_file_is_an_error_not_an_open_list() {
-    assert!(Allowed::from_toml("commands = 5").is_err());
-    assert!(Allowed::from_toml("").is_err());
+    assert!(Allowed::from_host(&HostProvided::new("commands = 5")).is_err());
+    assert!(Allowed::from_host(&HostProvided::new("")).is_err());
 }
 
 #[test]
@@ -33,4 +33,19 @@ fn an_ai_actor_is_made_only_from_an_actor_name_and_a_voucher() {
     );
     assert_eq!(a.name().as_str(), "claude-a");
     assert_eq!(a.voucher().as_str(), "kal");
+}
+
+#[test]
+fn the_vault_is_denied_whatever_the_data_says() {
+    for text in ["kinds = []", "", "kinds = [\"person\"]"] {
+        let d = DenyKinds::from_host(&HostProvided::new(text)).unwrap();
+        assert!(d.names("vault"), "text: {text:?}");
+    }
+    assert!(DenyKinds::from_kinds([]).names("vault"));
+}
+
+#[test]
+fn the_data_can_only_add_kinds() {
+    let d = DenyKinds::from_host(&HostProvided::new("kinds = [\"person\"]")).unwrap();
+    assert!(d.names("person") && d.names("vault"));
 }

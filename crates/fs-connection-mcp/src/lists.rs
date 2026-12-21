@@ -1,9 +1,7 @@
-//! Pattern: Policy as Data – the allow list (`seat.ai.reader`) and the deny list of kinds, read from files at start.
-
-use std::collections::BTreeSet;
-use std::path::Path;
+//! Pattern: Policy as Data – the allow list (`seat.ai.reader`) and the deny list of kinds, from the shipped data or handed in by the host (never from a path).
 
 use serde::Deserialize;
+use std::collections::BTreeSet;
 
 use crate::names::{CommandKey, ObjectKind};
 
@@ -24,7 +22,20 @@ struct AllowFile {
 }
 #[derive(Deserialize)]
 struct DenyFile {
+    #[serde(default)]
     kinds: Vec<String>,
+}
+
+/// Data handed in by the HOST (the starter, from its own protected data). The only way to give the lists other data
+/// than the shipped data; there is no constructor from a path, so a user-writable file cannot be named here.
+#[derive(Clone, Debug)]
+pub struct HostProvided(String);
+
+impl HostProvided {
+    #[must_use]
+    pub fn new(text: impl Into<String>) -> Self {
+        Self(text.into())
+    }
 }
 
 /// Pattern: Policy as Data – the permit profile `seat.ai.reader`: the explicit allow list of read command keys.
@@ -39,7 +50,11 @@ impl Allowed {
 
     /// # Errors
     /// [`ListFault`] when the text is not the allow-list shape.
-    pub fn from_toml(text: &str) -> Result<Self, ListFault> {
+    pub fn from_host(data: &HostProvided) -> Result<Self, ListFault> {
+        Self::from_toml(&data.0)
+    }
+
+    fn from_toml(text: &str) -> Result<Self, ListFault> {
         let file: AllowFile = toml::from_str(text).map_err(|e| ListFault(e.to_string()))?;
         let keys = file
             .commands
@@ -47,14 +62,6 @@ impl Allowed {
             .map(|c| CommandKey::parse(c).map_err(|_| ListFault(format!("bad command key: {c}"))))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self::from_keys(keys))
-    }
-
-    /// # Errors
-    /// [`ListFault`] when the file is missing or not well formed.
-    pub fn read(path: &Path) -> Result<Self, ListFault> {
-        let text = std::fs::read_to_string(path)
-            .map_err(|e| ListFault(format!("{}: {e}", path.display())))?;
-        Self::from_toml(&text)
     }
 
     /// The list shipped with the crate (empty).
@@ -83,12 +90,18 @@ pub struct DenyKinds(BTreeSet<ObjectKind>);
 impl DenyKinds {
     #[must_use]
     pub fn from_kinds(kinds: impl IntoIterator<Item = ObjectKind>) -> Self {
-        Self(kinds.into_iter().collect())
+        let mut all: BTreeSet<ObjectKind> = kinds.into_iter().collect();
+        all.insert(Self::vault());
+        Self(all)
     }
 
     /// # Errors
     /// [`ListFault`] when the text is not the deny-list shape.
-    pub fn from_toml(text: &str) -> Result<Self, ListFault> {
+    pub fn from_host(data: &HostProvided) -> Result<Self, ListFault> {
+        Self::from_toml(&data.0)
+    }
+
+    fn from_toml(text: &str) -> Result<Self, ListFault> {
         let file: DenyFile = toml::from_str(text).map_err(|e| ListFault(e.to_string()))?;
         let kinds = file
             .kinds
@@ -98,20 +111,17 @@ impl DenyKinds {
         Ok(Self::from_kinds(kinds))
     }
 
-    /// # Errors
-    /// [`ListFault`] when the file is missing or not well formed.
-    pub fn read(path: &Path) -> Result<Self, ListFault> {
-        let text = std::fs::read_to_string(path)
-            .map_err(|e| ListFault(format!("{}: {e}", path.display())))?;
-        Self::from_toml(&text)
-    }
-
     /// The list shipped with the crate.
     ///
     /// # Errors
     /// [`ListFault`] only if the shipped file is damaged.
     pub fn shipped() -> Result<Self, ListFault> {
         Self::from_toml(include_str!("../data/deny-kinds.toml"))
+    }
+
+    /// The floor: the vault is denied in code, whatever any data says. Data can only add kinds.
+    fn vault() -> ObjectKind {
+        ObjectKind::parse("vault").unwrap_or_else(|_| unreachable!("a literal valid name"))
     }
 
     #[must_use]

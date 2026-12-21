@@ -2,6 +2,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::command::ParamSpec;
 use crate::names::{FieldName, ParamName};
 
 /// The arguments of a call. Values stay inside; the ledger can only ask for the NAMES.
@@ -26,13 +27,19 @@ impl Arguments {
         self.0.insert(name.as_str().to_owned(), value);
     }
 
-    /// The names only.
+    /// Splits the argument names by the command's DECLARED params: the declared names, and the COUNT of the others.
+    /// An undeclared name is never kept as text (it could carry a value or a token).
     #[must_use]
-    pub fn names(&self) -> Vec<ParamName> {
-        self.0
-            .keys()
-            .filter_map(|k| ParamName::parse(k).ok())
-            .collect()
+    pub fn split_by(&self, declared: &[ParamSpec]) -> (Vec<ParamName>, u32) {
+        let mut known = Vec::new();
+        let mut unknown = 0u32;
+        for key in self.0.keys() {
+            match declared.iter().find(|p| p.name().as_str() == key) {
+                Some(p) => known.push(p.name().clone()),
+                None => unknown = unknown.saturating_add(1),
+            }
+        }
+        (known, unknown)
     }
 
     /// For the door only.
@@ -42,12 +49,22 @@ impl Arguments {
     }
 }
 
+/// How a field of an answer may be shown (no bare bool).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sensitivity {
+    Plain,
+    Secret,
+}
+
 /// One field of an answer.
+///
+/// M1b: the real door adapter MUST mark every field of the basic type `secret` as [`Field::secret`]; the gate drops
+/// such fields, so a field wrongly built as plain would be shown.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Field {
     name: FieldName,
     value: Value,
-    secret: bool,
+    sensitivity: Sensitivity,
 }
 
 impl Field {
@@ -56,7 +73,7 @@ impl Field {
         Self {
             name,
             value,
-            secret: false,
+            sensitivity: Sensitivity::Plain,
         }
     }
     #[must_use]
@@ -64,7 +81,7 @@ impl Field {
         Self {
             name,
             value,
-            secret: true,
+            sensitivity: Sensitivity::Secret,
         }
     }
     #[must_use]
@@ -76,8 +93,11 @@ impl Field {
         &self.value
     }
     #[must_use]
-    pub fn is_secret(&self) -> bool {
-        self.secret
+    pub fn sensitivity(&self) -> Sensitivity {
+        self.sensitivity
+    }
+    fn is_shown(&self) -> bool {
+        self.sensitivity == Sensitivity::Plain
     }
 }
 
@@ -94,7 +114,7 @@ impl Outcome {
     /// The same answer without its secret fields (the floor: a secret is never shown).
     #[must_use]
     pub fn without_secrets(self) -> Self {
-        Self(self.0.into_iter().filter(|f| !f.is_secret()).collect())
+        Self(self.0.into_iter().filter(|f| f.is_shown()).collect())
     }
 
     #[must_use]
@@ -106,7 +126,7 @@ impl Outcome {
     #[must_use]
     pub fn to_json(&self) -> Value {
         let mut map = Map::new();
-        for f in self.0.iter().filter(|f| !f.is_secret()) {
+        for f in self.0.iter().filter(|f| f.is_shown()) {
             map.insert(f.name.as_str().to_owned(), f.value.clone());
         }
         Value::Object(map)
