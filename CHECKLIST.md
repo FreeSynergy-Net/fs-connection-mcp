@@ -8,7 +8,7 @@ What is left to complete this repo. Design: the cut `CUT-mcp-bridge` (accepted b
 
 ## First slice MCP-1 (read only, one real command headless)
 
-- [ ] New repo gate: licence files, CI caller with the Windows check job, MSRV job (rmcp 3.16.0 needs Rust 1.88)
+- [ ] New repo gate: licence files, CI caller with the Windows check job, MSRV job (rmcp 3.16.0 needs Rust 1.88; workspace rust-version 1.95 = the gate floor)
 - [ ] Crate implementing `McpEntry` of fs-kernel-starter with the official SDK `rmcp` (stock first); own code only where rmcp lacks something, and say what in the review
 - [ ] `tools/list` = the declared commands of the installed modules, filtered in this order, each only removes: kind ceiling `ai_access` (until it exists: an explicit allow list), `human_only`/Audience, the user's `fs.mcp.enabled`, the permit profile of the actor's seat (`seat.ai.reader`, data, read by the DOOR too)
 - [ ] `tools/call` through `connect_seat` and `invokeIf` with `Actor::Ai(<actor>)`; the voucher (the person who started the server) is attribution only; a refusal of the door is a tool error with its code, never a protocol error
