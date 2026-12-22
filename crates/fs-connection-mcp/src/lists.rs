@@ -64,7 +64,7 @@ impl Allowed {
         Ok(Self::from_keys(keys))
     }
 
-    /// The list shipped with the crate (empty).
+    /// The list shipped with the crate (`workflow.list` only).
     ///
     /// # Errors
     /// [`ListFault`] only if the shipped file is damaged.

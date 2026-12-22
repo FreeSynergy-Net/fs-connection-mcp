@@ -1,4 +1,4 @@
 # Permit profile `seat.ai.reader`: the explicit allow list of READ command keys an AI actor may see and call.
-# Shipped default = empty = nothing is offered (fail closed). The site adds keys here; the door reads the same list.
+# Shipped default = the first read word only (`workflow.list`); everything else is added by the site. Never list `form.read` (the door refuses it for an AI seat), nor `workflow.run`, nor a vault command.
 profile = "seat.ai.reader"
-commands = []
+commands = ["workflow.list"]

@@ -18,13 +18,13 @@ tokio = { version = "1", features = ["rt", "macros", "net", "sync", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"
-# The seat link (order M1b): the client side of `narrowToAi` in fs-rpc 0.10.0 is the ONLY fs-rpc of this lock (one source per library).
-fs-rpc = { version = "0.10.0", registry = "freesynergy" }
-fs-kernel-interfaces = { version = "0.7.15", registry = "freesynergy" }
+# The seat link (order M1b): the client side of `narrowToAi` in fs-rpc 0.14.4 is the ONLY fs-rpc of this lock (one source per library).
+fs-rpc = { version = "0.14.4", registry = "freesynergy" }
+fs-kernel-interfaces = { version = "0.8.5", registry = "freesynergy" }
 capnp = "0.27"
 
 [dev-dependencies]
-# The real door of a module (`Guarded` of fs-rpc 0.10.0) and the traits of a module it wraps, for `tests/seat_link.rs`.
-fs-types = { version = "0.1.20", registry = "freesynergy" }
-fs-kernel-interfaces = { version = "0.7.15", registry = "freesynergy", features = ["fake"] }
+# The real door of a module (`Guarded` of fs-rpc 0.14.4) and the traits of a module it wraps, for `tests/seat_link.rs`.
+fs-types = { version = "0.2.1", registry = "freesynergy" }
+fs-kernel-interfaces = { version = "0.8.5", registry = "freesynergy", features = ["fake"] }
 tokio = { version = "1", features = ["rt", "macros", "io-util"] }

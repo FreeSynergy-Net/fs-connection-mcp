@@ -1,6 +1,6 @@
 #![cfg(unix)]
 #![allow(clippy::unused_async_trait_impl, clippy::unnecessary_literal_bound)] // the module traits fix `async fn` and `&str`
-//! The seat link over a REAL door: a `Guarded` (fs-rpc 0.10.0) around a tiny read-only module is served on a socket in the target folder of the build
+//! The seat link over a REAL door: a `Guarded` (fs-rpc 0.14.4) around a tiny read-only module is served on a socket in the target folder of the build
 //! (never `/tmp`), and `SocketSeatLink` narrows to the AI over it. A word of the kind that the profile `seat.ai.reader` lists is answered with the
 //! rows (the secret field struck); an unlisted word and `form.read` are refused; a missing socket and a missing route are refused (fail closed).
 //!

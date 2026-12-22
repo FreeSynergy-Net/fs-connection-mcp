@@ -3,8 +3,13 @@
 use fs_connection_mcp::{ActorName, AiActor, Allowed, DenyKinds, HostProvided, Voucher};
 
 #[test]
-fn shipped_allow_list_is_empty_so_nothing_is_offered() {
-    assert!(Allowed::shipped().unwrap().is_empty());
+fn shipped_allow_list_offers_workflow_list_and_nothing_dangerous() {
+    let shipped = Allowed::shipped().unwrap();
+    let key = |k: &str| fs_connection_mcp::CommandKey::parse(k).unwrap();
+    assert!(shipped.lists(&key("workflow.list")));
+    for never in ["form.read", "workflow.run", "vault.lease"] {
+        assert!(!shipped.lists(&key(never)), "{never} must not be shipped");
+    }
 }
 
 #[test]
