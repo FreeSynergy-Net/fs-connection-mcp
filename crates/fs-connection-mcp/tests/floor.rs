@@ -12,6 +12,21 @@ fn shipped_allow_list_offers_workflow_list_and_nothing_dangerous() {
     }
 }
 
+/// Allow-only: the shipped file holds exactly the reviewed set, so a new word is a reviewed change.
+#[test]
+fn shipped_allow_list_is_exactly_the_reviewed_set() {
+    const REVIEWED: [&str; 1] = ["workflow.list"];
+    let text = include_str!("../data/allow-list.toml");
+    let file: toml::Table = toml::from_str(text).unwrap();
+    let words: Vec<&str> = file["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w.as_str().unwrap())
+        .collect();
+    assert_eq!(words, REVIEWED);
+}
+
 #[test]
 fn shipped_deny_list_names_the_vault() {
     assert!(DenyKinds::shipped().unwrap().names("vault"));
