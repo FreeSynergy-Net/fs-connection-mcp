@@ -141,6 +141,25 @@ fn keys_over_the_table_are_counted_and_the_next_row_carries_them() {
 }
 
 #[test]
+fn the_count_of_a_pruned_key_is_carried_to_the_next_row() {
+    let f = off(2);
+    let a = who("claude-strategy");
+    for _ in 0..4 {
+        call(&f, &a, "workflow.list");
+    }
+    call(&f, &a, "workflow.delete");
+    f.clock.0.store(WINDOW, Ordering::SeqCst);
+    call(&f, &a, "vault.read");
+    let rows = f.ledger.rows.lock().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(
+        rows[2].folded_attempts(),
+        3,
+        "the three counted attempts of the pruned key are not lost"
+    );
+}
+
+#[test]
 fn a_failing_append_in_the_fold_never_changes_the_answer() {
     let f = off(8);
     let failing = Arc::new(FakeLedger {

@@ -1,5 +1,8 @@
 //! Pattern: Counter with a window – the attempts of a switched-off bridge are folded into one counted ledger row per actor and command
 //! per window, so a caller cannot grow the ledger by calling again and again; the table of keys is bounded too.
+//!
+//! A count is written with the NEXT row of its key (or of any key after a prune); a key that is never called again keeps its last
+//! window's count in memory only, so the count of a row is "at least" what was folded before it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -103,10 +106,17 @@ impl OffFold {
             return Fold::Write { folded };
         }
         if table.slots.len() >= self.keys_max {
+            // an expired slot leaves with its count moved to the overflow, so a count never vanishes while the process lives
             let window = self.window_ms;
-            table
-                .slots
-                .retain(|_, s| now.saturating_sub(s.start) < window);
+            let mut moved = 0_u32;
+            table.slots.retain(|_, s| {
+                let live = now.saturating_sub(s.start) < window;
+                if !live {
+                    moved = moved.saturating_add(s.folded);
+                }
+                live
+            });
+            table.overflow = table.overflow.saturating_add(moved);
         }
         if table.slots.len() >= self.keys_max {
             table.overflow = table.overflow.saturating_add(1);
