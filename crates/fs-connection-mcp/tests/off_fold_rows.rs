@@ -228,5 +228,11 @@ fn commands_that_are_not_in_the_catalog_are_folded_under_one_key_per_actor() {
         "one row for all invented names, one for the listed command"
     );
     assert!(rows[0].unlisted());
+    assert_eq!(
+        rows[0].command(),
+        &key("mcp.unlisted"),
+        "a caller's own command text never reaches the ledger"
+    );
+    assert!(!format!("{:?}", rows[0]).contains("invented"));
     assert!(!rows[1].unlisted());
 }

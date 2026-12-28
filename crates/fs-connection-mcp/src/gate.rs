@@ -12,6 +12,9 @@ use crate::outcome::{Arguments, Outcome};
 use crate::ports::{Catalog, Door, Switch};
 use crate::refusal::{Refusal, RefusalCode};
 
+/// The key under which a switched-off attempt at a command that is not in the catalog is written.
+const UNLISTED_SHOWN: &str = "mcp.unlisted";
+
 /// The bridge's core. It adds no rights of its own: the door is the wall, the filters only shape the list and refuse early.
 pub struct McpGate {
     catalog: Arc<dyn Catalog>,
@@ -109,9 +112,15 @@ impl McpGate {
             if let Fold::Write { folded, overflow } =
                 self.off_fold.admit(actor.name(), command, listed)
             {
+                // a command the catalog does not have is written as the fixed key `mcp.unlisted`, never as the caller's own text
+                let shown = if listed {
+                    command.clone()
+                } else {
+                    CommandKey::parse(UNLISTED_SHOWN).unwrap_or_else(|_| command.clone())
+                };
                 let row = LedgerRow::new(
                     actor,
-                    command,
+                    &shown,
                     Verdict::Refused(RefusalCode::MCP_DISABLED),
                     arguments,
                     &[],
