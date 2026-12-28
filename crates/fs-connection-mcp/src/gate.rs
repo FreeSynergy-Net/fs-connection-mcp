@@ -91,6 +91,17 @@ impl McpGate {
         arguments: &Arguments,
     ) -> Result<Outcome, Refusal> {
         if !self.switch.is_on() {
+            // M8: an attempt with the switch off is COUNTED: one row of names (actor, voucher, command, the refusal), no argument name and
+            // no value (nothing is declared while the bridge is off). A row that cannot be written never changes the answer: it stays
+            // `mcp-disabled`, and the door is not reached either way.
+            let row = LedgerRow::new(
+                actor,
+                command,
+                Verdict::Refused(RefusalCode::MCP_DISABLED),
+                arguments,
+                &[],
+            );
+            let _ = self.ledger.append(&row);
             return Err(Refusal::new(RefusalCode::MCP_DISABLED));
         }
         let spec = self
