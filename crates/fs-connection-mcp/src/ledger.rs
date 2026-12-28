@@ -28,6 +28,7 @@ pub struct LedgerRow {
     verdict: Verdict,
     argument_names: Vec<ParamName>,
     unknown_arguments: u32,
+    folded_attempts: u32,
 }
 
 impl LedgerRow {
@@ -47,7 +48,23 @@ impl LedgerRow {
             verdict,
             argument_names,
             unknown_arguments,
+            folded_attempts: 0,
         }
+    }
+
+    /// The same row, with the number of attempts that were counted and not written before it (the fold of a switched-off bridge).
+    #[must_use]
+    pub fn with_folded_attempts(self, folded_attempts: u32) -> Self {
+        Self {
+            folded_attempts,
+            ..self
+        }
+    }
+
+    /// How many attempts were folded into this row (a count, never a name).
+    #[must_use]
+    pub fn folded_attempts(&self) -> u32 {
+        self.folded_attempts
     }
 
     /// The final row of the same call: same names and counts, the door's verdict.

@@ -1,0 +1,125 @@
+//! Pattern: Counter with a window – the attempts of a switched-off bridge are folded into one counted ledger row per actor and command
+//! per window, so a caller cannot grow the ledger by calling again and again; the table of keys is bounded too.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
+
+use crate::names::{ActorName, CommandKey};
+
+/// One window of the fold: ten minutes.
+pub const FOLD_WINDOW_MS: u64 = 600_000;
+/// How many (actor, command) keys the fold holds at once; more are folded into one count (the card of the first limit).
+pub const FOLD_KEYS_MAX: usize = 1024;
+
+/// Pattern: Port – the milliseconds of a monotonic clock (the real one is `Instant`, a test steps its own).
+pub trait FoldClock: Send + Sync {
+    fn now_ms(&self) -> u64;
+}
+
+/// The real clock: milliseconds since the gate was made.
+#[derive(Debug)]
+pub struct MonotonicClock(Instant);
+
+impl Default for MonotonicClock {
+    fn default() -> Self {
+        Self(Instant::now())
+    }
+}
+
+impl FoldClock for MonotonicClock {
+    fn now_ms(&self) -> u64 {
+        u64::try_from(self.0.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+}
+
+/// What the gate does with one attempt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fold {
+    /// Write a row; it carries how many attempts were folded since the last row of this key.
+    Write { folded: u32 },
+    /// Count it, write nothing.
+    Folded,
+}
+
+#[derive(Clone, Copy)]
+struct Slot {
+    start: u64,
+    folded: u32,
+}
+
+#[derive(Default)]
+struct Table {
+    slots: HashMap<(String, String), Slot>,
+    /// Attempts of keys that did not fit the table; the next written row carries them.
+    overflow: u32,
+}
+
+/// The fold of the attempts with the switch off.
+pub struct OffFold {
+    clock: Arc<dyn FoldClock>,
+    window_ms: u64,
+    keys_max: usize,
+    table: Mutex<Table>,
+}
+
+impl Default for OffFold {
+    fn default() -> Self {
+        Self::new(
+            Arc::new(MonotonicClock::default()),
+            FOLD_WINDOW_MS,
+            FOLD_KEYS_MAX,
+        )
+    }
+}
+
+impl OffFold {
+    #[must_use]
+    pub fn new(clock: Arc<dyn FoldClock>, window_ms: u64, keys_max: usize) -> Self {
+        Self {
+            clock,
+            window_ms,
+            keys_max,
+            table: Mutex::new(Table::default()),
+        }
+    }
+
+    /// One attempt of `actor` at `command`: the first in a window is written, the others are counted.
+    #[must_use]
+    pub fn admit(&self, actor: &ActorName, command: &CommandKey) -> Fold {
+        let now = self.clock.now_ms();
+        let key = (actor.as_str().to_owned(), command.as_str().to_owned());
+        let mut table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(slot) = table.slots.get_mut(&key) {
+            if now.saturating_sub(slot.start) < self.window_ms {
+                slot.folded = slot.folded.saturating_add(1);
+                return Fold::Folded;
+            }
+            let folded = slot.folded;
+            *slot = Slot {
+                start: now,
+                folded: 0,
+            };
+            return Fold::Write { folded };
+        }
+        if table.slots.len() >= self.keys_max {
+            let window = self.window_ms;
+            table
+                .slots
+                .retain(|_, s| now.saturating_sub(s.start) < window);
+        }
+        if table.slots.len() >= self.keys_max {
+            table.overflow = table.overflow.saturating_add(1);
+            return Fold::Folded;
+        }
+        let folded = std::mem::take(&mut table.overflow);
+        table.slots.insert(
+            key,
+            Slot {
+                start: now,
+                folded: 0,
+            },
+        );
+        Fold::Write { folded }
+    }
+}

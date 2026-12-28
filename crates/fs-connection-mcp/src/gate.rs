@@ -7,6 +7,7 @@ use crate::command::{Audience, CommandSpec, Effect};
 use crate::ledger::{Ledger, LedgerRow, Verdict};
 use crate::lists::{Allowed, DenyKinds};
 use crate::names::CommandKey;
+use crate::off_fold::{Fold, OffFold};
 use crate::outcome::{Arguments, Outcome};
 use crate::ports::{Catalog, Door, Switch};
 use crate::refusal::{Refusal, RefusalCode};
@@ -19,6 +20,7 @@ pub struct McpGate {
     allowed: Arc<Allowed>,
     deny: Arc<DenyKinds>,
     ledger: Arc<dyn Ledger>,
+    off_fold: OffFold,
 }
 
 impl McpGate {
@@ -38,7 +40,15 @@ impl McpGate {
             allowed,
             deny,
             ledger,
+            off_fold: OffFold::default(),
         }
+    }
+
+    /// The same gate with its own fold of the attempts of a switched-off bridge (another window, table size or clock).
+    #[must_use]
+    pub fn with_off_fold(mut self, off_fold: OffFold) -> Self {
+        self.off_fold = off_fold;
+        self
     }
 
     /// Whether the switch is on.
@@ -91,17 +101,21 @@ impl McpGate {
         arguments: &Arguments,
     ) -> Result<Outcome, Refusal> {
         if !self.switch.is_on() {
-            // M8: an attempt with the switch off is COUNTED: one row of names (actor, voucher, command, the refusal), no argument name and
-            // no value (nothing is declared while the bridge is off). A row that cannot be written never changes the answer: it stays
-            // `mcp-disabled`, and the door is not reached either way.
-            let row = LedgerRow::new(
-                actor,
-                command,
-                Verdict::Refused(RefusalCode::MCP_DISABLED),
-                arguments,
-                &[],
-            );
-            let _ = self.ledger.append(&row);
+            // M8/M9: an attempt with the switch off is COUNTED: the first of an actor and command in a window is one row of names (actor,
+            // voucher, command, the refusal, the attempts folded before it), no argument name and no value; the others only raise the
+            // count, so a caller cannot grow the ledger. A row that cannot be written never changes the answer: it stays `mcp-disabled`,
+            // and the door is not reached either way.
+            if let Fold::Write { folded } = self.off_fold.admit(actor.name(), command) {
+                let row = LedgerRow::new(
+                    actor,
+                    command,
+                    Verdict::Refused(RefusalCode::MCP_DISABLED),
+                    arguments,
+                    &[],
+                )
+                .with_folded_attempts(folded);
+                let _ = self.ledger.append(&row);
+            }
             return Err(Refusal::new(RefusalCode::MCP_DISABLED));
         }
         let spec = self
