@@ -31,7 +31,9 @@ pub use gate::McpGate;
 pub use ledger::{Ledger, LedgerFault, LedgerRow, Verdict};
 pub use lists::{Allowed, DenyKinds, HostProvided, ListFault};
 pub use names::{ActorName, CommandKey, FieldName, NameFault, ObjectKind, ParamName, TextName};
-pub use off_fold::{FOLD_KEYS_MAX, FOLD_WINDOW_MS, Fold, FoldClock, MonotonicClock, OffFold};
+pub use off_fold::{
+    FOLD_KEYS_MAX, FOLD_KEYS_PER_ACTOR, FOLD_WINDOW_MS, Fold, FoldClock, MonotonicClock, OffFold,
+};
 pub use outcome::{Arguments, Field, Outcome, Sensitivity};
 pub use ports::{Catalog, Door, Switch, SwitchOff};
 pub use refusal::{Refusal, RefusalCode};

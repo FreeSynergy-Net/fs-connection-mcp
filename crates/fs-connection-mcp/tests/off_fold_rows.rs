@@ -29,7 +29,7 @@ struct Off {
     clock: Arc<Steps>,
 }
 
-fn off(keys_max: usize) -> Off {
+fn off(keys_max: usize, per_actor: usize) -> Off {
     let door = Arc::new(FakeDoor::default());
     let ledger = Arc::new(FakeLedger::default());
     let clock = Arc::new(Steps(AtomicU64::new(0)));
@@ -41,7 +41,7 @@ fn off(keys_max: usize) -> Off {
         Arc::new(DenyKinds::from_kinds([])),
         ledger.clone(),
     )
-    .with_off_fold(OffFold::new(clock.clone(), WINDOW, keys_max));
+    .with_off_fold(OffFold::new(clock.clone(), WINDOW, keys_max, per_actor));
     Off {
         gate,
         door,
@@ -71,7 +71,7 @@ fn call(f: &Off, actor: &AiActor, command: &str) {
 
 #[test]
 fn a_hundred_attempts_in_one_window_are_one_row() {
-    let f = off(8);
+    let f = off(8, 8);
     let a = who("claude-strategy");
     for _ in 0..100 {
         call(&f, &a, "workflow.list");
@@ -82,7 +82,7 @@ fn a_hundred_attempts_in_one_window_are_one_row() {
 
 #[test]
 fn another_actor_or_another_command_has_its_own_row() {
-    let f = off(8);
+    let f = off(8, 8);
     let a = who("claude-strategy");
     call(&f, &a, "workflow.list");
     call(&f, &a, "workflow.delete");
@@ -93,7 +93,7 @@ fn another_actor_or_another_command_has_its_own_row() {
 
 #[test]
 fn the_row_of_the_next_window_says_how_many_attempts_were_folded() {
-    let f = off(8);
+    let f = off(8, 8);
     let a = who("claude-strategy");
     for _ in 0..5 {
         call(&f, &a, "workflow.list");
@@ -112,7 +112,7 @@ fn the_row_of_the_next_window_says_how_many_attempts_were_folded() {
 
 #[test]
 fn an_attempt_just_inside_the_window_is_still_folded() {
-    let f = off(8);
+    let f = off(8, 8);
     let a = who("claude-strategy");
     call(&f, &a, "workflow.list");
     f.clock.0.store(WINDOW - 1, Ordering::SeqCst);
@@ -122,7 +122,7 @@ fn an_attempt_just_inside_the_window_is_still_folded() {
 
 #[test]
 fn keys_over_the_table_are_counted_and_the_next_row_carries_them() {
-    let f = off(2);
+    let f = off(2, 8);
     let a = who("claude-strategy");
     call(&f, &a, "workflow.list");
     call(&f, &a, "workflow.delete");
@@ -137,12 +137,17 @@ fn keys_over_the_table_are_counted_and_the_next_row_carries_them() {
     call(&f, &a, "vault.read");
     let rows = f.ledger.rows.lock().unwrap();
     assert_eq!(rows.len(), 3, "the stale keys left, the new key is written");
-    assert_eq!(rows[2].folded_attempts(), 2);
+    assert_eq!(rows[2].overflow_attempts(), 2);
+    assert_eq!(
+        rows[2].folded_attempts(),
+        0,
+        "the overflow is its own field, never the count of the key the row names"
+    );
 }
 
 #[test]
 fn the_count_of_a_pruned_key_is_carried_to_the_next_row() {
-    let f = off(2);
+    let f = off(2, 8);
     let a = who("claude-strategy");
     for _ in 0..4 {
         call(&f, &a, "workflow.list");
@@ -153,15 +158,16 @@ fn the_count_of_a_pruned_key_is_carried_to_the_next_row() {
     let rows = f.ledger.rows.lock().unwrap();
     assert_eq!(rows.len(), 3);
     assert_eq!(
-        rows[2].folded_attempts(),
+        rows[2].overflow_attempts(),
         3,
         "the three counted attempts of the pruned key are not lost"
     );
+    assert_eq!(rows[2].folded_attempts(), 0);
 }
 
 #[test]
 fn a_failing_append_in_the_fold_never_changes_the_answer() {
-    let f = off(8);
+    let f = off(8, 8);
     let failing = Arc::new(FakeLedger {
         fail: true,
         ..FakeLedger::default()
@@ -182,4 +188,45 @@ fn a_failing_append_in_the_fold_never_changes_the_answer() {
         )
         .unwrap_err();
     assert_eq!(r.code(), RefusalCode::MCP_DISABLED);
+}
+
+#[test]
+fn one_actor_cannot_fill_the_table_for_the_others() {
+    let f = off(8, 2);
+    let a = who("claude-strategy");
+    call(&f, &a, "workflow.list");
+    call(&f, &a, "workflow.delete");
+    call(&f, &a, "vault.read");
+    call(&f, &who("claude-worker"), "workflow.list");
+    let rows = f.ledger.rows.lock().unwrap();
+    assert_eq!(
+        rows.len(),
+        3,
+        "two keys of the first actor, one of the second"
+    );
+    assert_eq!(rows[2].command(), &key("workflow.list"));
+    assert_eq!(rows[2].actor().as_str(), "claude-worker");
+    assert_eq!(
+        rows[2].overflow_attempts(),
+        1,
+        "the one attempt of the first actor that had no room is counted apart"
+    );
+}
+
+#[test]
+fn commands_that_are_not_in_the_catalog_are_folded_under_one_key_per_actor() {
+    let f = off(8, 8);
+    let a = who("claude-strategy");
+    for n in 0..20_u8 {
+        call(&f, &a, &format!("invented.{}", char::from(b'a' + n)));
+    }
+    call(&f, &a, "workflow.list");
+    let rows = f.ledger.rows.lock().unwrap();
+    assert_eq!(
+        rows.len(),
+        2,
+        "one row for all invented names, one for the listed command"
+    );
+    assert!(rows[0].unlisted());
+    assert!(!rows[1].unlisted());
 }

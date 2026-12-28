@@ -4,6 +4,8 @@ Version = tag.
 
 ## Unreleased
 
+- Added: the fold of switched-off attempts is bounded per actor (32 keys) as well as in total, a command that is not in the catalog is folded under ONE key per actor (its row says `unlisted`), and the attempts that had no room are counted in their own field (`LedgerRow::overflow_attempts`), never in the count of the key the row names. Kit rows in `tests/off_fold_rows.rs`.
+
 - Added: the attempts of a switched-off bridge are folded: one ledger row of names per actor and command per ten minutes, the row of the next window carries how many attempts were counted before it (`LedgerRow::folded_attempts`), and the table of keys holds at most 1024 (more are only counted); `McpGate::with_off_fold` takes another window, table size or clock. Kit rows in `tests/off_fold_rows.rs`.
 
 ## 0.0.1

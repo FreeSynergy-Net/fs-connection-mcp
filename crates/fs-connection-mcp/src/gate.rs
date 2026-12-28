@@ -105,7 +105,10 @@ impl McpGate {
             // voucher, command, the refusal, the attempts folded before it), no argument name and no value; the others only raise the
             // count, so a caller cannot grow the ledger. A row that cannot be written never changes the answer: it stays `mcp-disabled`,
             // and the door is not reached either way.
-            if let Fold::Write { folded } = self.off_fold.admit(actor.name(), command) {
+            let listed = self.catalog.commands().iter().any(|s| s.key() == command);
+            if let Fold::Write { folded, overflow } =
+                self.off_fold.admit(actor.name(), command, listed)
+            {
                 let row = LedgerRow::new(
                     actor,
                     command,
@@ -113,7 +116,8 @@ impl McpGate {
                     arguments,
                     &[],
                 )
-                .with_folded_attempts(folded);
+                .with_folded_attempts(folded)
+                .with_overflow(overflow, !listed);
                 let _ = self.ledger.append(&row);
             }
             return Err(Refusal::new(RefusalCode::MCP_DISABLED));

@@ -29,6 +29,8 @@ pub struct LedgerRow {
     argument_names: Vec<ParamName>,
     unknown_arguments: u32,
     folded_attempts: u32,
+    overflow_attempts: u32,
+    unlisted: bool,
 }
 
 impl LedgerRow {
@@ -49,6 +51,8 @@ impl LedgerRow {
             argument_names,
             unknown_arguments,
             folded_attempts: 0,
+            overflow_attempts: 0,
+            unlisted: false,
         }
     }
 
@@ -59,6 +63,29 @@ impl LedgerRow {
             folded_attempts,
             ..self
         }
+    }
+
+    /// The same row, with the counted attempts of keys it does not name, and whether its command is one the catalog does not have (then
+    /// `folded_attempts` counts attempts at any unlisted command of the actor).
+    #[must_use]
+    pub fn with_overflow(self, overflow_attempts: u32, unlisted: bool) -> Self {
+        Self {
+            overflow_attempts,
+            unlisted,
+            ..self
+        }
+    }
+
+    /// Attempts counted that the row does not name (no room in the fold): their own field, never part of `folded_attempts`.
+    #[must_use]
+    pub fn overflow_attempts(&self) -> u32 {
+        self.overflow_attempts
+    }
+
+    /// Whether the command of this row is one the catalog does not have.
+    #[must_use]
+    pub fn unlisted(&self) -> bool {
+        self.unlisted
     }
 
     /// How many attempts were folded into this row (a count, never a name).
