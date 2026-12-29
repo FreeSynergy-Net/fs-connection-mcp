@@ -1,6 +1,6 @@
 //! Pattern: Facade over the door – the gate filters (each filter only removes), writes the ledger row first, then tells the door.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use crate::actor::AiActor;
 use crate::command::{Audience, CommandSpec, Effect};
@@ -14,6 +14,11 @@ use crate::refusal::{Refusal, RefusalCode};
 
 /// The key under which a switched-off attempt at a command that is not in the catalog is written.
 const UNLISTED_SHOWN: &str = "mcp.unlisted";
+
+/// The fixed key, parsed ONCE. A row (`unlisted_key_parses`) proves it parses, so there is no fallback that could write the caller's text.
+static UNLISTED_KEY: LazyLock<CommandKey> = LazyLock::new(|| {
+    CommandKey::parse(UNLISTED_SHOWN).expect("the fixed key mcp.unlisted is a command key")
+});
 
 /// The bridge's core. It adds no rights of its own: the door is the wall, the filters only shape the list and refuse early.
 pub struct McpGate {
@@ -116,7 +121,7 @@ impl McpGate {
                 let shown = if listed {
                     command.clone()
                 } else {
-                    CommandKey::parse(UNLISTED_SHOWN).unwrap_or_else(|_| command.clone())
+                    UNLISTED_KEY.clone()
                 };
                 let row = LedgerRow::new(
                     actor,
@@ -169,5 +174,15 @@ impl McpGate {
             0 => Ok(()),
             _ => Err(RefusalCode::UNKNOWN_ARGUMENT),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{UNLISTED_KEY, UNLISTED_SHOWN};
+
+    #[test]
+    fn unlisted_key_parses() {
+        assert_eq!(UNLISTED_KEY.as_str(), UNLISTED_SHOWN);
     }
 }
